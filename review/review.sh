@@ -23,8 +23,8 @@ base=$(jq -r .base.ref <<<"$pr_json")
 author=$(jq -r '.user.login // ""' <<<"$pr_json")
 owner="${OWNER_APPROVER:-bobmcallan}"
 gated=no
-for org in ${LEVEL_GATED_ORGS-id4me-services}; do
-  [ "$org" != "${repo%%/*}" ] || gated=yes
+for gated_repo in ${LEVEL_GATED_REPOS-id4me-services/id4me}; do
+  [ "$gated_repo" != "$repo" ] || gated=yes
 done
 status_only=no
 
