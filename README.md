@@ -247,8 +247,10 @@ inside that job, so no developer, session or machine can mint one.
   (`AgentService/ExchangeWorkloadToken`) for a read-only agent token of at most
   an hour. satelle.dev accepts the exchange only through the trust record of the
   read-only agent `id4me-reviewer-ledger` in the id4me-operations workspace,
-  which run.sh names in the exchange by its id (`review/ledger-agent.sh` maps
-  each organisation with a ledger to its agent): satelle.dev refuses an
+  which run.sh names in the exchange by its id (`review/ledger-agent.sh` reads
+  the repository variable `LEDGER_AGENTS`, space-separated
+  `<owner>=<agent id>` pairs, and run.sh stops when an organisation with a
+  ledger has no agent there): satelle.dev refuses an
   exchange that names no agent once two agents trust the same subject, and one
   agent reads only its own workspace's projects. Its trust:
   issuer `https://token.actions.githubusercontent.com`, subject
@@ -380,10 +382,8 @@ The id4me-services repos call `riskelle.yml@main` on `pull_request`. There
 id4me-reviewer reads riskelle's level to decide `id4me-reviewer/approved`
 for each repository in `LEVEL_GATED_REPOS` (review.sh; by default only the
 customer-facing app, id4me-services/id4me; the owner is `OWNER_APPROVER`,
-by default bobmcallan). Owner, 2026-12-14: the other id4me-services repos
-"should have the same PR process as id4me-operations-factory", so there the
-reviewer's approval alone sets the status at every level; id4me-services/id4me
-keeps the owner until the owner rules on it. For a level-gated repository:
+by default bobmcallan). Every other id4me-services repository gets the status
+on the reviewer's approval alone at every level. For a level-gated repository:
 
 - at Low or approved-by-rule, its own approval sets the status, unless the
   owner requested changes at that head;

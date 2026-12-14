@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-case "${1:?usage: ledger-agent.sh <owner>}" in
-  id4me-operations) echo agt_bd17688603550180 ;;
-esac
+owner="${1:?usage: ledger-agent.sh <owner>}"
+for pair in ${LEDGER_AGENTS:-}; do
+  [ "${pair%%=*}" != "$owner" ] || { echo "${pair#*=}"; exit 0; }
+done

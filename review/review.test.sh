@@ -638,7 +638,7 @@ teardown
 setup '{"decision": "accept", "notes": ""}'
 risk_is "High · 70 / 100"
 st=$(LEVEL_GATED_ORGS=o run)
-[ "$st" -eq 0 ] && [ -e "$T/status.json" ] &&
+[ "$st" -eq 0 ] && [ "$(jq -r .state "$T/status.json" 2>/dev/null)" = success ] && ! grep -q "waits on" <<<"$(jq -r .body "$T/posted.json")" &&
   pass "an organisation named in the retired LEVEL_GATED_ORGS gates nothing" || bad "retired org list: exit $st: $(cat "$T/out")"
 teardown
 

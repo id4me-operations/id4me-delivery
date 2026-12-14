@@ -43,7 +43,7 @@ unset REVIEWER_APP_KEY REVIEWER_APP_ID
 SATELLE_TOKEN=""
 if [ -n "$("$here/ledger-project.sh" "${repo%%/*}")" ]; then
   agent=$("$here/ledger-agent.sh" "${repo%%/*}")
-  [[ $agent =~ ^agt_[0-9a-f]+$ ]] || { echo "run: review/ledger-agent.sh names no satelle.dev agent for ${repo%%/*}, whose ledger review/ledger-project.sh names" >&2; exit 1; }
+  [[ $agent =~ ^agt_[0-9a-f]+$ ]] || { echo "run: review/ledger-agent.sh names no satelle.dev agent for ${repo%%/*} in the repository variable LEDGER_AGENTS (<owner>=<agent id> pairs), and review/ledger-project.sh names its ledger" >&2; exit 1; }
   workload=$(get "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=${SATELLE_OIDC_AUDIENCE:-satelle.dev}" "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" | jq -er .value)
   mask "$workload"
   [[ $workload =~ ^[A-Za-z0-9._-]+$ ]] || { echo "run: the job's OIDC token for satelle.dev is not a JWT" >&2; exit 1; }

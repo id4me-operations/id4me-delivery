@@ -66,6 +66,7 @@ printf '%s %s\n' "$1" "$2" >"$T/review.args"
 EOF
 chmod +x "$T/review/run.sh" "$T/review/app-token.sh" "$T/review/review.sh" "$T/review/ledger-project.sh" "$T/review/ledger-agent.sh"
 secrets() { jq -n --arg k "$key" --arg o "$1" '{secrets: [{secretKey: "ID4ME_REVIEWER_APP_ID", secretValue: "123"}, {secretKey: "ID4ME_REVIEWER_APP_KEY", secretValue: $k}, {secretKey: "CLAUDE_CODE_OAUTH_TOKEN", secretValue: $o}]}' >"$T/secrets.json"; }
+export LEDGER_AGENTS="o=agt_ffffffffffffffff id4me-operations=agt_0123456789abcdef"
 run() { : >"$T/argv"; : >"$T/headers"; : >"$T/bodies"; : >"$T/jqargv"
   local s=0
   ACTIONS_ID_TOKEN_REQUEST_URL='https://oidc.test/token?x=1' ACTIONS_ID_TOKEN_REQUEST_TOKEN=gha-request-1 \
@@ -104,7 +105,7 @@ grep -q 'audience=satelle.dev' "$T/argv" && fail "a repo with no ledger asked fo
 run id4me-operations/r || fail "run.sh failed for an id4me-operations repo: $(cat "$T/out")"
 grep -q 'https://oidc.test/token?x=1&audience=satelle.dev' "$T/argv" || fail "run.sh did not ask for an OIDC token for satelle.dev"
 jq -e 'select(.workloadToken) | .workloadToken == "oidc-sat-1"' "$T/bodies" >/dev/null || fail "run.sh did not exchange the job's OIDC token at satelle.dev"
-jq -e 'select(.workloadToken) | .agent == "agt_bd17688603550180"' "$T/bodies" >/dev/null || fail "run.sh did not name the organisation's ledger agent in the exchange: $(cat "$T/bodies")"
+jq -e 'select(.workloadToken) | .agent == "agt_0123456789abcdef"' "$T/bodies" >/dev/null || fail "run.sh did not name the organisation's ledger agent in the exchange: $(cat "$T/bodies")"
 grep -qx 'SATELLE_TOKEN=sat-ledger-1' "$T/review.env" || fail "review.sh did not get the read-only ledger token"
 for s in oidc-sat-1 sat-ledger-1; do
   grep -qx "::add-mask::$s" "$T/out" || fail "run.sh did not mask $s"
@@ -116,14 +117,14 @@ rm -f "$T/review.args"
 if run id4me-operations/r; then fail "run.sh went on when satelle.dev refused the exchange"; fi
 grep -q 'satelle.dev refused this job' "$T/out" || fail "run.sh did not say satelle.dev refused: $(cat "$T/out")"
 if GITHUB_REPOSITORY=o/d GITHUB_REPOSITORY_OWNER_ID=11 GITHUB_REPOSITORY_ID=22 GITHUB_REF=refs/heads/main run id4me-operations/r; then fail "run.sh went on when satelle.dev refused the exchange"; fi
-grep -qF "the read-only agent agt_bd17688603550180 must trust this job's immutable subject repo:o@11/d@22:ref:refs/heads/main" "$T/out" || fail "run.sh did not name the job's immutable subject from GitHub's variables: $(cat "$T/out")"
+grep -qF "the read-only agent agt_0123456789abcdef must trust this job's immutable subject repo:o@11/d@22:ref:refs/heads/main" "$T/out" || fail "run.sh did not name the job's immutable subject from GitHub's variables: $(cat "$T/out")"
 [ ! -e "$T/review.args" ] || fail "run.sh reviewed with no ledger token"
 rm -f "$T/sat_refuse"
-cp "$T/review/ledger-agent.sh" "$T/ledger-agent.real"
-printf '#!/usr/bin/env bash\n' >"$T/review/ledger-agent.sh"
 rm -f "$T/review.args"
-if run id4me-operations/r; then fail "run.sh went on with no ledger agent named for an organisation with a ledger"; fi
+if LEDGER_AGENTS="o=agt_ffffffffffffffff" run id4me-operations/r; then fail "run.sh went on with no ledger agent named for an organisation with a ledger"; fi
 grep -q 'ledger-agent.sh names no satelle.dev agent for id4me-operations' "$T/out" || fail "run.sh did not name the missing ledger agent: $(cat "$T/out")"
 grep -q 'ExchangeWorkloadToken' "$T/argv" && fail "run.sh exchanged a token with no agent named"
 [ ! -e "$T/review.args" ] || fail "run.sh reviewed with no ledger agent"
-cp "$T/ledger-agent.real" "$T/review/ledger-agent.sh"
+rm -f "$T/review.args"
+if LEDGER_AGENTS="id4me-operations=not-an-agent" run id4me-operations/r; then fail "run.sh went on with a malformed ledger agent"; fi
+[ ! -e "$T/review.args" ] || fail "run.sh reviewed with a malformed ledger agent"
