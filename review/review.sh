@@ -34,12 +34,13 @@ at_head() { jq --arg c "$head" --arg b "$bot" --arg s "$1" --arg m "$mark" '[.[]
 moved=$(jq -r --arg c "$head" --arg b "$bot" --arg m "$mark" '[.[] | select(.user.login == $b)] | last | select(. != null and .commit_id == $c and ((.body // "") | contains($m) | not)) | .state' <<<"$reviews")
 [ -z "$moved" ] || echo "review: $bot's $moved review is reported at ${head:0:12} but names an earlier head (a push moved it); reviewing the head"
 at_fact_head() { jq --arg c "$head" --arg b "$bot" --arg m "$mark" '[.[] | select(.user.login == $b and .commit_id == $c and .state == "CHANGES_REQUESTED" and ((.body // "") | contains($m)) and ((.body // "") | test("(^|\n)Changes requested: the process facts do not all hold\\.(\n|$)")))] | length' <<<"$reviews"; }
-owner_verdict=$(jq -r --arg o "$owner" --arg c "$head" '[.[] | select(.user.login == $o and (.state == "APPROVED" or .state == "CHANGES_REQUESTED"))] | last | select(. != null and .commit_id == $c) | .state' <<<"$reviews")
+owner_latest=$(jq -c --arg o "$owner" '[.[] | select(.user.login == $o and (.state == "APPROVED" or .state == "CHANGES_REQUESTED"))] | last // {}' <<<"$reviews")
+owner_verdict=$(jq -r --arg c "$head" 'select(.commit_id == $c) | .state // empty' <<<"$owner_latest")
 signoff_wait="Changes requested: the change of who approves waits on $owner's own approval of ${head:0:12}."
-wait_at=$(jq -r --arg c "$head" --arg b "$bot" --arg m "$mark" --arg w "$signoff_wait" '[.[] | select(.user.login == $b and .commit_id == $c and .state == "CHANGES_REQUESTED" and ((.body // "") | contains($m)) and ((.body // "") | split("\n") | any(. == $w)))] | last | .submitted_at // empty' <<<"$reviews")
-owner_at=$(jq -r --arg o "$owner" '[.[] | select(.user.login == $o and (.state == "APPROVED" or .state == "CHANGES_REQUESTED"))] | last | .submitted_at // empty' <<<"$reviews")
+wait_at=$(jq -r --arg c "$head" --arg b "$bot" --arg m "$mark" --arg w "$signoff_wait" '[.[] | select(.user.login == $b and .commit_id == $c and .state == "CHANGES_REQUESTED" and ((.body // "") | contains($m)) and ((.body // "") | split("\n") | any(. == $w)))] | last | (.submitted_at // "" | try fromdateiso8601 catch "") // ""' <<<"$reviews")
+owner_at=$(jq -r '(.submitted_at // "" | try fromdateiso8601 catch "") // ""' <<<"$owner_latest")
 signed=no
-if [ "$owner_verdict" = APPROVED ] && [ "$author" != "$owner" ] && [ -n "$wait_at" ] && [[ $owner_at > $wait_at ]]; then
+if [ "$owner_verdict" = APPROVED ] && [ "$author" != "$owner" ] && [[ $wait_at =~ ^[0-9]+$ ]] && [[ $owner_at =~ ^[0-9]+$ ]] && [ "$owner_at" -gt "$wait_at" ]; then
   signed=yes
 fi
 at_signoff_head() {
@@ -262,11 +263,11 @@ fi
 who_block=""
 if [ "$needs" -gt 0 ]; then
   if [ "$signed" = yes ]; then
-    signoff=$(jq -r --arg o "$owner" '[.[] | select(.user.login == $o and .state == "APPROVED")] | last | "review \(.id // "-") at \(.submitted_at // "-")"' <<<"$reviews")
+    signoff=$(jq -r '"review \(.id // "-") at \(.submitted_at // "-")"' <<<"$owner_latest")
     who_block=$(printf "Changes of who approves, signed off by %s's own approval of %s (%s):\n%s" "$owner" "${head:0:12}" "$signoff" "$who")
     [ -n "$held" ] || event=APPROVE
   else
-    who_block=$(printf "Changes of who approves, which land only on %s's own approval of %s, outside id4me-reviewer's:\n%s" "$owner" "${head:0:12}" "$who")
+    who_block=$(printf "Changes of who approves, which land only on %s's own approval of %s, given after this review. That approval signs off exactly these changes and nothing else:\n%s" "$owner" "${head:0:12}" "$who")
     event=REQUEST_CHANGES
   fi
 fi
