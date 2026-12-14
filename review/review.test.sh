@@ -644,7 +644,11 @@ teardown
 
 who='{"decision": "reject", "notes": "moves who approves", "blocking": [], "who_approves": ["gate.sh:3: bobmcallan no longer approves Medium heads"]}'
 wait_line="Changes requested: the change of who approves waits on bobmcallan's own approval of ${HEAD1:0:12}."
-owner_review() { jq -n --arg c "$1" --arg u "${2:-bobmcallan}" '[{id: 41, user: {login: $u}, state: "APPROVED", commit_id: $c, submitted_at: "2026-12-14T01:00:00Z", body: ""}]' >"$T/reviews.json"; }
+owner_review() {
+  jq -n --arg c "$1" --arg u "${2:-bobmcallan}" --arg h "$HEAD1" --arg w "$wait_line" --arg at "${3:-2026-12-14T01:00:00Z}" --arg m "Independent review by the id4me-operations/id4me-delivery pr-review workflow at ${HEAD1:0:12} (run 3)." \
+    '[{id: 40, user: {login: "id4me-reviewer[bot]"}, state: "CHANGES_REQUESTED", commit_id: $h, submitted_at: "2026-12-14T00:30:00Z", body: ("riskelle: Low · 4 / 100\n\n" + $w + "\n\n" + $m)},
+      {id: 41, user: {login: $u}, state: "APPROVED", commit_id: $c, submitted_at: $at, body: ""}] | sort_by(.submitted_at)' >"$T/reviews.json"
+}
 
 setup "$who"
 st=$(run)
@@ -662,16 +666,23 @@ st=$(run)
 teardown
 
 setup "$who"
+owner_review "$HEAD1" bobmcallan "2026-12-14T00:10:00Z"
+st=$(run)
+[ "$st" -eq 0 ] && [ ! -e "$T/posted.json" ] && [ ! -e "$T/status.json" ] && grep -q "nothing to do" "$T/out" &&
+  pass "the owner's approval before the review that lists the change is not a sign-off" || bad "who approves, approved before the wait: exit $st: $(cat "$T/out")"
+teardown
+
+setup "$who"
 owner_review "$HEAD2"
 st=$(run)
-[ "$st" -eq 3 ] && [ "$(jq -r .event "$T/posted.json" 2>/dev/null)" = REQUEST_CHANGES ] && [ ! -e "$T/status.json" ] &&
-  pass "the owner's approval of an earlier head is stale: changes requested" || bad "who approves, stale: exit $st: $(cat "$T/out")"
+[ "$st" -eq 0 ] && [ ! -e "$T/posted.json" ] && [ ! -e "$T/status.json" ] && grep -q "nothing to do" "$T/out" &&
+  pass "the owner's approval of an earlier head is stale: the wait stands" || bad "who approves, stale: exit $st: $(cat "$T/out")"
 teardown
 
 setup "$who"
 owner_review "$HEAD1" dev
 st=$(run)
-[ "$st" -eq 3 ] && [ ! -e "$T/status.json" ] &&
+[ "$st" -eq 0 ] && [ ! -e "$T/posted.json" ] && [ ! -e "$T/status.json" ] && grep -q "nothing to do" "$T/out" &&
   pass "another person's approval is not the owner's sign-off" || bad "who approves, not the owner: exit $st: $(cat "$T/out")"
 teardown
 
@@ -679,7 +690,7 @@ setup "$who"
 echo bobmcallan >"$T/author"
 owner_review "$HEAD1"
 st=$(run)
-[ "$st" -eq 3 ] && [ ! -e "$T/status.json" ] &&
+[ "$st" -eq 0 ] && [ ! -e "$T/posted.json" ] && [ ! -e "$T/status.json" ] && grep -q "nothing to do" "$T/out" &&
   pass "the owner approving their own pull request is not a sign-off" || bad "who approves, own PR: exit $st: $(cat "$T/out")"
 teardown
 

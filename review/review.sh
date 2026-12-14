@@ -35,11 +35,13 @@ moved=$(jq -r --arg c "$head" --arg b "$bot" --arg m "$mark" '[.[] | select(.use
 [ -z "$moved" ] || echo "review: $bot's $moved review is reported at ${head:0:12} but names an earlier head (a push moved it); reviewing the head"
 at_fact_head() { jq --arg c "$head" --arg b "$bot" --arg m "$mark" '[.[] | select(.user.login == $b and .commit_id == $c and .state == "CHANGES_REQUESTED" and ((.body // "") | contains($m)) and ((.body // "") | test("(^|\n)Changes requested: the process facts do not all hold\\.(\n|$)")))] | length' <<<"$reviews"; }
 owner_verdict=$(jq -r --arg o "$owner" --arg c "$head" '[.[] | select(.user.login == $o and (.state == "APPROVED" or .state == "CHANGES_REQUESTED"))] | last | select(. != null and .commit_id == $c) | .state' <<<"$reviews")
+signoff_wait="Changes requested: the change of who approves waits on $owner's own approval of ${head:0:12}."
+wait_at=$(jq -r --arg c "$head" --arg b "$bot" --arg m "$mark" --arg w "$signoff_wait" '[.[] | select(.user.login == $b and .commit_id == $c and .state == "CHANGES_REQUESTED" and ((.body // "") | contains($m)) and ((.body // "") | split("\n") | any(. == $w)))] | last | .submitted_at // empty' <<<"$reviews")
+owner_at=$(jq -r --arg o "$owner" '[.[] | select(.user.login == $o and (.state == "APPROVED" or .state == "CHANGES_REQUESTED"))] | last | .submitted_at // empty' <<<"$reviews")
 signed=no
-if [ "$owner_verdict" = APPROVED ] && [ "$author" != "$owner" ]; then
+if [ "$owner_verdict" = APPROVED ] && [ "$author" != "$owner" ] && [ -n "$wait_at" ] && [[ $owner_at > $wait_at ]]; then
   signed=yes
 fi
-signoff_wait="Changes requested: the change of who approves waits on $owner's own approval of ${head:0:12}."
 at_signoff_head() {
   [ "$signed" = yes ] || { echo 0; return; }
   jq --arg c "$head" --arg b "$bot" --arg m "$mark" --arg w "$signoff_wait" '[.[] | select(.user.login == $b and .commit_id == $c and .state == "CHANGES_REQUESTED" and ((.body // "") | contains($m)) and ((.body // "") | split("\n") | any(. == $w)))] | length' <<<"$reviews"

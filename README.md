@@ -408,8 +408,9 @@ rather than blocking, and review.sh:
 
 - requests changes with the line `Changes requested: the change of who
   approves waits on <owner>'s own approval of <head>.` until the owner's
-  latest verdict is an approval of that exact head, by someone other than the
-  PR's author;
+  latest verdict is an approval of that exact head, given after that review
+  (so the owner has seen what it lists) and by someone other than the PR's
+  author;
 - once it is, approves the head, names the owner's review as the sign-off and
   sets `id4me-reviewer/approved` (the level gate above still applies). Asked
   again at a head it held only for that wait, it reviews the head again once
