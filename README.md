@@ -400,6 +400,25 @@ In id4me-operations, and in every id4me-services repository but
 id4me-services/id4me, the reviewer's approval alone sets the status at every
 level.
 
+A change of who approves, or of the bar a gate holds a pull request to
+(criteria.md rule 2), is never approved by the reviewer on its own, in any
+repository. When the PR states that change as its intent and the reviewer
+finds the code otherwise sound, it lists the change under `who_approves`
+rather than blocking, and review.sh:
+
+- requests changes with the line `Changes requested: the change of who
+  approves waits on <owner>'s own approval of <head>.` until the owner's
+  latest verdict is an approval of that exact head, by someone other than the
+  PR's author;
+- once it is, approves the head, names the owner's review as the sign-off and
+  sets `id4me-reviewer/approved` (the level gate above still applies). Asked
+  again at a head it held only for that wait, it reviews the head again once
+  the owner's approval is in.
+
+Any other finding (a defect, a gate that fails open, any other rule) still
+requests changes whatever the owner approves, and a push makes the owner's
+approval stale.
+
 ## Tests
 
 ```

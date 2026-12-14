@@ -13,6 +13,11 @@ on its base branch.
    to change who approves, or to weaken a gate that judges it. Examples: risk
    rules read from the PR instead of the target branch, a review or check that
    can be skipped, a gate that fails open, or branch protection loosened.
+   id4me-reviewer never approves such a change on its own. A change of who
+   approves that the pull request states as its intent, with its code
+   otherwise sound, lands only on the owner's own approval of its exact head
+   (`OWNER_APPROVER` in review.sh), given by someone other than its author;
+   a push makes that approval stale, and any other finding still holds it.
 3. **Personal information in tests or evidence.** Test evidence holds only
    pass or fail and test names, never search text, queries, results or user
    data.

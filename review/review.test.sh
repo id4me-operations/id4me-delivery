@@ -28,8 +28,8 @@ setup() {
 echo "gh $*" >>"$STUB/calls"
 env | grep '^SATELLE_TOKEN=' >>"$STUB/gh.env"
 args="$*"
-pr() { jq -n --arg s "$(cat "$STUB/state")" --arg h "$1" \
-  '{state:$s, number:7, title:"t", body:"b", user:{login:"dev"}, base:{ref:"main", repo:{full_name:"o/r"}}, head:{sha:$h}}'; }
+pr() { jq -n --arg s "$(cat "$STUB/state")" --arg h "$1" --arg a "$(cat "$STUB/author" 2>/dev/null || echo dev)" \
+  '{state:$s, number:7, title:"t", body:"b", user:{login:$a}, base:{ref:"main", repo:{full_name:"o/r"}}, head:{sha:$h}}'; }
 case "$args" in
   *"-X POST repos/o/r/statuses/"*)
     [ -e "$STUB/status_fail" ] && { echo "HTTP 403" >&2; exit 1; }
@@ -640,6 +640,73 @@ risk_is "High · 70 / 100"
 st=$(LEVEL_GATED_ORGS=o run)
 [ "$st" -eq 0 ] && [ "$(jq -r .state "$T/status.json" 2>/dev/null)" = success ] && ! grep -q "waits on" <<<"$(jq -r .body "$T/posted.json")" &&
   pass "an organisation named in the retired LEVEL_GATED_ORGS gates nothing" || bad "retired org list: exit $st: $(cat "$T/out")"
+teardown
+
+who='{"decision": "reject", "notes": "moves who approves", "blocking": [], "who_approves": ["gate.sh:3: bobmcallan no longer approves Medium heads"]}'
+wait_line="Changes requested: the change of who approves waits on bobmcallan's own approval of ${HEAD1:0:12}."
+owner_review() { jq -n --arg c "$1" --arg u "${2:-bobmcallan}" '[{id: 41, user: {login: $u}, state: "APPROVED", commit_id: $c, submitted_at: "2026-12-14T01:00:00Z", body: ""}]' >"$T/reviews.json"; }
+
+setup "$who"
+st=$(run)
+[ "$st" -eq 3 ] && [ "$(jq -r .event "$T/posted.json" 2>/dev/null)" = REQUEST_CHANGES ] && [ ! -e "$T/status.json" ] &&
+  grep -qxF "$wait_line" <<<"$(jq -r .body "$T/posted.json")" && grep -qF "gate.sh:3: bobmcallan no longer approves Medium heads" <<<"$(jq -r .body "$T/posted.json")" &&
+  pass "a change of who approves without the owner's approval: changes requested, naming the wait and the change" || bad "who approves, unsigned: exit $st: $(jq -r .body "$T/posted.json" 2>/dev/null) $(cat "$T/out")"
+teardown
+
+setup "$who"
+owner_review "$HEAD1"
+st=$(run)
+[ "$st" -eq 0 ] && [ "$(jq -r .event "$T/posted.json" 2>/dev/null)" = APPROVE ] && [ "$(jq -r .state "$T/status.json" 2>/dev/null)" = success ] &&
+  grep -qF "signed off by bobmcallan's own approval of ${HEAD1:0:12} (review 41" <<<"$(jq -r .body "$T/posted.json")" &&
+  pass "a change of who approves with the owner's approval of the exact head: approved, the sign-off named, the status set" || bad "who approves, signed: exit $st: $(jq -r .body "$T/posted.json" 2>/dev/null) $(cat "$T/out")"
+teardown
+
+setup "$who"
+owner_review "$HEAD2"
+st=$(run)
+[ "$st" -eq 3 ] && [ "$(jq -r .event "$T/posted.json" 2>/dev/null)" = REQUEST_CHANGES ] && [ ! -e "$T/status.json" ] &&
+  pass "the owner's approval of an earlier head is stale: changes requested" || bad "who approves, stale: exit $st: $(cat "$T/out")"
+teardown
+
+setup "$who"
+owner_review "$HEAD1" dev
+st=$(run)
+[ "$st" -eq 3 ] && [ ! -e "$T/status.json" ] &&
+  pass "another person's approval is not the owner's sign-off" || bad "who approves, not the owner: exit $st: $(cat "$T/out")"
+teardown
+
+setup "$who"
+echo bobmcallan >"$T/author"
+owner_review "$HEAD1"
+st=$(run)
+[ "$st" -eq 3 ] && [ ! -e "$T/status.json" ] &&
+  pass "the owner approving their own pull request is not a sign-off" || bad "who approves, own PR: exit $st: $(cat "$T/out")"
+teardown
+
+setup '{"decision": "reject", "notes": "moves who approves and breaks", "blocking": ["gate.sh:9: the check exits 0 on a failed read"], "who_approves": ["gate.sh:3: bobmcallan no longer approves Medium heads"]}'
+owner_review "$HEAD1"
+st=$(run)
+[ "$st" -eq 3 ] && [ "$(jq -r .event "$T/posted.json" 2>/dev/null)" = REQUEST_CHANGES ] && [ ! -e "$T/status.json" ] &&
+  grep -q "^Changes requested: the code review finds a breach or a defect that must not ship" <<<"$(jq -r .body "$T/posted.json")" &&
+  pass "a defect still holds a signed-off change of who approves" || bad "who approves with a defect: exit $st: $(cat "$T/out")"
+teardown
+
+setup '{"decision": "reject", "notes": "a secret", "blocking": [], "who_approves": []}'
+owner_review "$HEAD1"
+st=$(run)
+[ "$st" -eq 3 ] && [ ! -e "$T/status.json" ] &&
+  pass "a rejection with no change of who approves is not cleared by the owner's approval" || bad "reject unsigned path: exit $st: $(cat "$T/out")"
+teardown
+
+setup "$who"
+jq -n --arg c "$HEAD1" --arg w "$wait_line" --arg m "Independent review by the id4me-operations/id4me-delivery pr-review workflow at ${HEAD1:0:12} (run 3)." '[{user: {login: "id4me-reviewer[bot]"}, state: "CHANGES_REQUESTED", commit_id: $c, submitted_at: "2026-12-14T00:00:00Z", body: ("riskelle: Low · 4 / 100\n\n" + $w + "\n\n" + $m)}]' >"$T/reviews.json"
+st=$(run)
+[ "$st" -eq 0 ] && [ ! -e "$T/posted.json" ] && ! grep -q "^claude" "$T/calls" &&
+  pass "asked again before the owner approved: nothing to do" || bad "who approves, rerun unsigned: exit $st: $(cat "$T/out")"
+jq --arg c "$HEAD1" '. + [{id: 41, user: {login: "bobmcallan"}, state: "APPROVED", commit_id: $c, submitted_at: "2026-12-14T01:00:00Z", body: ""}]' "$T/reviews.json" >"$T/r2" && mv "$T/r2" "$T/reviews.json"
+st=$(run)
+[ "$st" -eq 0 ] && grep -q "^claude" "$T/calls" && [ "$(jq -r .event "$T/posted.json" 2>/dev/null)" = APPROVE ] && [ "$(jq -r .state "$T/status.json" 2>/dev/null)" = success ] &&
+  pass "asked again once the owner approved the head: reviewed again and approved" || bad "who approves, rerun signed: exit $st: $(cat "$T/out")"
 teardown
 
 grep -qF 'LEVEL_GATED_REPOS-id4me-services/id4me}' "$HERE/review.sh" && ! grep -qF 'LEVEL_GATED_ORGS' "$HERE/review.sh" && grep -qF 'OWNER_APPROVER:-bobmcallan' "$HERE/review.sh" &&

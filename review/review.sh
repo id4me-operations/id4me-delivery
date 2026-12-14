@@ -34,7 +34,17 @@ at_head() { jq --arg c "$head" --arg b "$bot" --arg s "$1" --arg m "$mark" '[.[]
 moved=$(jq -r --arg c "$head" --arg b "$bot" --arg m "$mark" '[.[] | select(.user.login == $b)] | last | select(. != null and .commit_id == $c and ((.body // "") | contains($m) | not)) | .state' <<<"$reviews")
 [ -z "$moved" ] || echo "review: $bot's $moved review is reported at ${head:0:12} but names an earlier head (a push moved it); reviewing the head"
 at_fact_head() { jq --arg c "$head" --arg b "$bot" --arg m "$mark" '[.[] | select(.user.login == $b and .commit_id == $c and .state == "CHANGES_REQUESTED" and ((.body // "") | contains($m)) and ((.body // "") | test("(^|\n)Changes requested: the process facts do not all hold\\.(\n|$)")))] | length' <<<"$reviews"; }
-if [ "$(at_head CHANGES_REQUESTED)" -gt "$(at_fact_head)" ]; then
+owner_verdict=$(jq -r --arg o "$owner" --arg c "$head" '[.[] | select(.user.login == $o and (.state == "APPROVED" or .state == "CHANGES_REQUESTED"))] | last | select(. != null and .commit_id == $c) | .state' <<<"$reviews")
+signed=no
+if [ "$owner_verdict" = APPROVED ] && [ "$author" != "$owner" ]; then
+  signed=yes
+fi
+signoff_wait="Changes requested: the change of who approves waits on $owner's own approval of ${head:0:12}."
+at_signoff_head() {
+  [ "$signed" = yes ] || { echo 0; return; }
+  jq --arg c "$head" --arg b "$bot" --arg m "$mark" --arg w "$signoff_wait" '[.[] | select(.user.login == $b and .commit_id == $c and .state == "CHANGES_REQUESTED" and ((.body // "") | contains($m)) and ((.body // "") | split("\n") | any(. == $w)))] | length' <<<"$reviews"
+}
+if [ "$(at_head CHANGES_REQUESTED)" -gt "$(( $(at_fact_head) + $(at_signoff_head) ))" ]; then
   echo "review: $bot already requested changes on $repo#$pr at ${head:0:12}; nothing to do"
   exit 0
 fi
@@ -92,7 +102,6 @@ level=High
 if [ "$scores" -le 1 ] && [ "$newest" = success ] && [[ $risk =~ ^(Low|Medium|High|approved-by-rule)\ ·\ [0-9]{1,3}\ /\ 100$ ]]; then
   level=${BASH_REMATCH[1]}
 fi
-owner_verdict=$(jq -r --arg o "$owner" --arg c "$head" '[.[] | select(.user.login == $o and (.state == "APPROVED" or .state == "CHANGES_REQUESTED"))] | last | select(. != null and .commit_id == $c) | .state' <<<"$reviews")
 gate_line=""
 if [ "$gated" = yes ]; then
   passes=no
@@ -212,7 +221,7 @@ why() {
     <<<"${raw:-{\}}" >&2 2>/dev/null || printf 'review: reviewer output (not JSON): %s\n' "${raw:0:500}" >&2
 }
 st=0
-schema='{"type":"object","properties":{"decision":{"type":"string","enum":["accept","reject"]},"notes":{"type":"string"},"blocking":{"type":"array","items":{"type":"string"}},"considerations":{"type":"array","items":{"type":"string"}}},"required":["decision","notes","blocking","considerations"],"additionalProperties":false}'
+schema='{"type":"object","properties":{"decision":{"type":"string","enum":["accept","reject"]},"notes":{"type":"string"},"blocking":{"type":"array","items":{"type":"string"}},"who_approves":{"type":"array","items":{"type":"string"}},"considerations":{"type":"array","items":{"type":"string"}}},"required":["decision","notes","blocking","who_approves","considerations"],"additionalProperties":false}'
 raw=$(cd "$work" && env -u GH_TOKEN -u GITHUB_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL -u ACTIONS_RUNTIME_TOKEN -u SATELLE_TOKEN "${REVIEW_LLM:-claude}" -p "$(cat "$here/prompt.md")" \
   --output-format json --allowedTools "Read,Grep,Glob" --model "${REVIEW_MODEL:-claude-opus-5-5}" \
   --json-schema "$schema" </dev/null 2>"$work/reviewer.err") || st=$?
@@ -227,6 +236,8 @@ notes=${notes//FOLLOW-UP/follow-up}
 notes=${notes//Changes requested:/changes requested:}
 blocking=$(jq -r '.structured_output.blocking // [] | .[] | gsub("[\r\n]+"; " ") | sub("^[[:space:]]*FOLLOW-UP:[[:space:]]*"; "") | gsub("Changes requested:"; "changes requested:") | "FOLLOW-UP: " + .' <<<"$raw" 2>/dev/null || true)
 considerations=$(jq -r '.structured_output.considerations // [] | .[] | gsub("[\r\n]+"; " ") | gsub("FOLLOW-UP"; "follow-up") | gsub("Changes requested:"; "changes requested:") | "- " + .' <<<"$raw" 2>/dev/null || true)
+who=$(jq -r '.structured_output.who_approves // [] | .[] | gsub("[\r\n]+"; " ") | gsub("FOLLOW-UP"; "follow-up") | gsub("Changes requested:"; "changes requested:") | "- " + .' <<<"$raw" 2>/dev/null || true)
+needs=$({ grep -c '^- ' <<<"$who" || true; })
 case "$decision" in
   accept) event=APPROVE ;;
   reject) event=REQUEST_CHANGES ;;
@@ -234,7 +245,7 @@ case "$decision" in
 esac
 open=$({ grep -c '^FOLLOW-UP: ' <<<"$blocking" || true; })
 held=""
-if [ "$decision" = reject ]; then
+if [ "$decision" = reject ] && { [ "$needs" -eq 0 ] || [ "$open" -gt 0 ]; }; then
   held="the code review finds a breach or a defect that must not ship"
 fi
 if [ "$facts_ok" != yes ]; then
@@ -246,6 +257,17 @@ fi
 if [ -n "$held" ]; then
   event=REQUEST_CHANGES
 fi
+who_block=""
+if [ "$needs" -gt 0 ]; then
+  if [ "$signed" = yes ]; then
+    signoff=$(jq -r --arg o "$owner" '[.[] | select(.user.login == $o and .state == "APPROVED")] | last | "review \(.id // "-") at \(.submitted_at // "-")"' <<<"$reviews")
+    who_block=$(printf "Changes of who approves, signed off by %s's own approval of %s (%s):\n%s" "$owner" "${head:0:12}" "$signoff" "$who")
+    [ -n "$held" ] || event=APPROVE
+  else
+    who_block=$(printf "Changes of who approves, which land only on %s's own approval of %s, outside id4me-reviewer's:\n%s" "$owner" "${head:0:12}" "$who")
+    event=REQUEST_CHANGES
+  fi
+fi
 
 now_head=$(gh api "repos/$repo/pulls/$pr" -q .head.sha)
 [ "$now_head" = "$head" ] || { echo "review: head moved from ${head:0:12} to ${now_head:0:12} during the review; not posting" >&2; exit 1; }
@@ -253,13 +275,16 @@ now_head=$(gh api "repos/$repo/pulls/$pr" -q .head.sha)
 verdict=""
 [ -z "$held" ] || verdict="Changes requested: $held."
 [ -n "$held" ] || verdict="$gate_line"
+if [ -z "$held" ] && [ "$needs" -gt 0 ] && [ "$signed" != yes ]; then
+  verdict="$signoff_wait"
+fi
 facts_block=""
 [ -z "$facts" ] || facts_block=$(printf 'Process facts:\n%s' "$facts")
 blocking_block=""
 [ -z "$blocking" ] || blocking_block=$(printf 'Blocking, to complete in this pull request:\n%s' "$blocking")
 considerations_block=""
 [ -z "$considerations" ] || considerations_block=$(printf 'Considerations, not blocking:\n%s' "$considerations")
-body=$(printf '%s\n\n%s\n\n%s\n\n%s\n\n%s\n\n%s\n\n%s\n' "$score" "$facts_block" "$verdict" "${notes:-No notes.}" "$blocking_block" "$considerations_block" \
+body=$(printf '%s\n\n%s\n\n%s\n\n%s\n\n%s\n\n%s\n\n%s\n\n%s\n' "$score" "$facts_block" "$verdict" "${notes:-No notes.}" "$who_block" "$blocking_block" "$considerations_block" \
   "Independent review by the id4me-operations/id4me-delivery pr-review workflow at ${head:0:12} (run ${GITHUB_RUN_ID:-local})." | cat -s)
 jq -n --arg c "$head" --arg e "$event" --arg b "$body" '{commit_id: $c, event: $e, body: $b}' |
   gh api -X POST "repos/$repo/pulls/$pr/reviews" --input - -q '"posted \(.state) review \(.id) by \(.user.login) at \(.commit_id[0:12])"'

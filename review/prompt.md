@@ -27,13 +27,22 @@ Your working directory holds:
 
 Read all six. Then judge the diff against `criteria.md` and `REVIEW.md`.
 
-Sort everything you find into exactly one of two lists:
+Sort everything you find into exactly one of three lists:
 
 - **`blocking`**: what this pull request must change before it lands: a
   breach of those rules, a defect that must not ship, or work the PR's own
   change needs and leaves undone. One item each, written
   `<file>:<line>: <what to do>`. Any item holds the PR: the review requests
   changes until the list is empty.
+- **`who_approves`**: a change of who approves, or of the bar a gate holds a
+  pull request to (rule 2), that the PR states as its own intent, where the
+  code is otherwise sound. One item each, written
+  `<file>:<line>: <who approves now, and after this change>`. It is not yours
+  to approve: it lands only on the owner's own approval of this head, which
+  the workflow reads, not you, so never weigh an approval or an answer about
+  it. A change of who approves the PR does not state, or one whose code has a
+  defect (a gate that fails open, a check that can be skipped by accident, a
+  rule read from the PR), is `blocking` instead, as is any other breach.
 - **`considerations`**: everything else worth saying: ideas, risks to watch,
   work outside this PR's scope, style. They are listed with the review and
   never hold it.
@@ -60,6 +69,8 @@ Do not block for style. Do not invent requirements the rules and the PR's
 own stated intent do not contain.
 
 Give your verdict as the structured output you are asked for: `decision` is
-`reject` when a rule is breached or a defect must not ship, else `accept`;
+`reject` when a rule is breached or a defect must not ship, else `accept`
+(a change listed in `who_approves` is a rule-2 breach, so it is `reject`);
 `notes` is a short summary of your reading, most serious first;
-`blocking` and `considerations` are the two lists, each possibly empty.
+`blocking`, `who_approves` and `considerations` are the three lists, each
+possibly empty.
