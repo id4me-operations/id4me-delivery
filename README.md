@@ -21,7 +21,7 @@ scripts/lib.sh                shared: the org and the gh command
 .github/workflows/riskelle.yml     reusable: riskelle's score on a pull request, called by every repo here and the id4me-services repos
 .github/workflows/risk.yml         this repo's own call of riskelle.yml on every pull request, on pull_request
 callers/risk.yml                   the caller every private repo copies, on pull_request_target
-review/                       the review: run.sh, app-token.sh, review.sh, facts.sh (the process facts from the satelle ledger), prompt.md, criteria.md and their tests
+review/                       the review: run.sh, app-token.sh, review.sh, facts.sh (the process facts from the satelle ledger), ledger-project.sh and ledger-agent.sh (each organisation's ledger project and the agent that reads it), prompt.md, criteria.md and their tests
 actions/rerun-lost/           re-runs once a PR check job whose self-hosted runner was lost
 agent/                        the id4me-agent tool: agent_app.py, flow_http.py and their tests
 tests/run.sh                  offline checks against a fake gh, run by ci.yml
@@ -246,7 +246,13 @@ inside that job, so no developer, session or machine can mint one.
   (audience `satelle.dev`) and exchanges it at satelle.dev
   (`AgentService/ExchangeWorkloadToken`) for a read-only agent token of at most
   an hour. satelle.dev accepts the exchange only through the trust record of the
-  read-only agent `id4me-reviewer-ledger` in the id4me-operations workspace:
+  read-only agent `id4me-reviewer-ledger` in the id4me-operations workspace,
+  which run.sh names in the exchange by its id (`review/ledger-agent.sh` reads
+  the repository variable `LEDGER_AGENTS`, space-separated
+  `<owner>=<agent id>` pairs, and run.sh stops when an organisation with a
+  ledger has no agent there): satelle.dev refuses an
+  exchange that names no agent once two agents trust the same subject, and one
+  agent reads only its own workspace's projects. Its trust:
   issuer `https://token.actions.githubusercontent.com`, subject
   `repo:id4me-operations@<org-id>/id4me-delivery@<repo-id>:ref:refs/heads/main`,
   audience `satelle.dev`. GitHub writes this repo's subject in its immutable
@@ -374,8 +380,10 @@ at `main`:
 
 The id4me-services repos call `riskelle.yml@main` on `pull_request`. There
 id4me-reviewer reads riskelle's level to decide `id4me-reviewer/approved`
-(review.sh, for each organisation in `LEVEL_GATED_ORGS`, by default
-id4me-services; the owner is `OWNER_APPROVER`, by default bobmcallan):
+for each repository in `LEVEL_GATED_REPOS` (review.sh; by default only the
+customer-facing app, id4me-services/id4me; the owner is `OWNER_APPROVER`,
+by default bobmcallan). Every other id4me-services repository gets the status
+on the reviewer's approval alone at every level. For a level-gated repository:
 
 - at Low or approved-by-rule, its own approval sets the status, unless the
   owner requested changes at that head;
@@ -388,7 +396,8 @@ id4me-services; the owner is `OWNER_APPROVER`, by default bobmcallan):
   <head>`, and no status is set. Asked again at a head it approved, review.sh
   sets the status once the owner's approval is in, without a second review.
 
-In id4me-operations the reviewer's approval alone sets the status at every
+In id4me-operations, and in every id4me-services repository but
+id4me-services/id4me, the reviewer's approval alone sets the status at every
 level.
 
 ## Tests

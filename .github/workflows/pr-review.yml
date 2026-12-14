@@ -43,6 +43,7 @@ jobs:
         env:
           REVIEWER_IDENTITY_ID: ${{ vars.REVIEWER_IDENTITY_ID }}
           REVIEWER_PROJECT_ID: ${{ vars.REVIEWER_PROJECT_ID }}
+          LEDGER_AGENTS: ${{ vars.LEDGER_AGENTS }}
           REPO: ${{ inputs.repo }}
           PR: ${{ inputs.pr }}
         run: review/run.sh "$REPO" "$PR"

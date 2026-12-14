@@ -42,14 +42,16 @@ unset REVIEWER_APP_KEY REVIEWER_APP_ID
 
 SATELLE_TOKEN=""
 if [ -n "$("$here/ledger-project.sh" "${repo%%/*}")" ]; then
+  agent=$("$here/ledger-agent.sh" "${repo%%/*}")
+  [[ $agent =~ ^agt_[0-9a-f]+$ ]] || { echo "run: review/ledger-agent.sh names no satelle.dev agent for ${repo%%/*} in the repository variable LEDGER_AGENTS (<owner>=<agent id> pairs), and review/ledger-project.sh names its ledger" >&2; exit 1; }
   workload=$(get "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=${SATELLE_OIDC_AUDIENCE:-satelle.dev}" "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" | jq -er .value)
   mask "$workload"
   [[ $workload =~ ^[A-Za-z0-9._-]+$ ]] || { echo "run: the job's OIDC token for satelle.dev is not a JWT" >&2; exit 1; }
   gh_repo=${GITHUB_REPOSITORY:-?/?}
   subject="repo:${gh_repo%%/*}@${GITHUB_REPOSITORY_OWNER_ID:-?}/${gh_repo#*/}@${GITHUB_REPOSITORY_ID:-?}:ref:${GITHUB_REF:-?}"
-  SATELLE_TOKEN=$(printf '{"workloadToken":"%s"}' "$workload" |
+  SATELLE_TOKEN=$(printf '{"workloadToken":"%s","agent":"%s"}' "$workload" "$agent" |
     curl -fsS -H "Content-Type: application/json" -d @- "${SATELLE_URL:-https://satelle.dev}/satelleserver.agents.v1.AgentService/ExchangeWorkloadToken" | jq -er .token) ||
-    { echo "run: satelle.dev refused this job's OIDC token: a read-only agent must trust this job's immutable subject $subject" >&2; exit 1; }
+    { echo "run: satelle.dev refused this job's OIDC token: the read-only agent $agent must trust this job's immutable subject $subject" >&2; exit 1; }
   mask "$SATELLE_TOKEN"
   unset workload
 fi
