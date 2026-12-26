@@ -23,7 +23,7 @@ access=$(jq -nc --arg i "$identity" --arg j "$jwt" '{identityId: $i, jwt: $j}' |
 mask "$access"
 unset jwt
 
-secrets=$(get "$inf/v3/secrets/raw?workspaceId=$project&environment=ci&secretPath=/" "$access")
+secrets=$(get "$inf/v3/secrets/raw?workspaceId=$project&environment=prod&secretPath=/" "$access")
 unset access
 val() { jq -r --arg k "$1" '.secrets[] | select(.secretKey == $k) | .secretValue' <<<"$secrets"; }
 REVIEWER_APP_ID=$(val ID4ME_REVIEWER_APP_ID)
@@ -31,7 +31,7 @@ REVIEWER_APP_KEY=$(val ID4ME_REVIEWER_APP_KEY)
 CLAUDE_CODE_OAUTH_TOKEN=$(val CLAUDE_CODE_OAUTH_TOKEN)
 unset secrets
 for v in REVIEWER_APP_ID REVIEWER_APP_KEY CLAUDE_CODE_OAUTH_TOKEN; do
-  [ -n "${!v}" ] || { echo "run: $v is missing from Infisical project $project, ci:/" >&2; exit 1; }
+  [ -n "${!v}" ] || { echo "run: $v is missing from Infisical project $project, prod:/" >&2; exit 1; }
 done
 mask "$CLAUDE_CODE_OAUTH_TOKEN"
 while IFS= read -r line; do mask "$line"; done <<<"$REVIEWER_APP_KEY"

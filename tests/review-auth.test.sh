@@ -78,7 +78,7 @@ secrets claude-oauth-1
 run || fail "run.sh failed: $(cat "$T/out")"
 grep -q 'https://oidc.test/token?x=1&audience=id4me-operations-pr-reviewer' "$T/argv" || fail "run.sh asked for another OIDC audience: $(cat "$T/argv")"
 jq -e 'select(.identityId) | .identityId == "ident-1" and .jwt == "oidc-jwt-1"' "$T/bodies" >/dev/null || fail "run.sh did not log in as the reviewer identity with the job's OIDC token"
-grep -q 'workspaceId=proj-1&environment=ci&secretPath=/' "$T/argv" || fail "run.sh did not read ci:/ of the reviewer project"
+grep -q 'workspaceId=proj-1&environment=prod&secretPath=/' "$T/argv" || fail "run.sh did not read prod:/ of the reviewer project"
 for s in gha-request-1 oidc-jwt-1 inf-access-1 claude-oauth-1 ghs_minted 'PRIVATE KEY'; do
   if grep -q -- "$s" "$T/argv"; then fail "$s reached curl's argv"; fi
 done

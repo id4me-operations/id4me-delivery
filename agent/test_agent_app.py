@@ -199,7 +199,7 @@ class AgentAppTest(unittest.TestCase):
         os.environ.pop("ID4ME_AGENT_INFISICAL_PROJECT_ID", None)
 
     def created(self):
-        os.makedirs(os.path.join(self.state, "projects", "id4me-agent"))
+        os.makedirs(os.path.join(self.state, "projects", "id4me-github"))
         os.makedirs(os.path.join(self.state, "secrets"))
         put(os.path.join(self.state, "secrets", "AGENT_APP_ID"), str(APP_ID))
         put(os.path.join(self.state, "secrets", "AGENT_APP_KEY"), self.pem)

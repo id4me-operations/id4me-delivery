@@ -30,7 +30,7 @@ case "$which" in
   job_workflow_ref: ($o + "/" + $r + "/.github/workflows/lab-deploy.yml@refs/heads/main")}')
     ;;
   reviewer)
-    : "${REVIEWER_PROJECT_ID:?REVIEWER_PROJECT_ID not set: the Infisical project id4me-delivery-reviewer}"
+    : "${REVIEWER_PROJECT_ID:?REVIEWER_PROJECT_ID not set: the Infisical project id4me-github}"
     name=id4me-operations-pr-reviewer
     project=$REVIEWER_PROJECT_ID
     audience=id4me-operations-pr-reviewer

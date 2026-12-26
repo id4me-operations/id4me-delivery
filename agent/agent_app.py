@@ -9,7 +9,7 @@ manifest     the App's manifest, as JSON: contents, pull requests and workflows 
 create       the owner's one-time creation. Serves http://127.0.0.1:<port>/ (default 8737); opening it posts the
              manifest to the owning organisation's new-App page on GitHub, where the owner clicks Create. GitHub's
              one-hour code is converted into the App at once, and its id and private key go into Infisical (project
-             id4me-agent, environment prod, AGENT_APP_ID and AGENT_APP_KEY) on stdin, never printed or written to a
+             id4me-github, environment prod, AGENT_APP_ID and AGENT_APP_KEY) on stdin, never printed or written to a
              file. The browser is then sent to install the App, and create exits once GitHub reports the first
              installation. Prints the App's id and slug and the installation's id only. Exit 3 when --timeout seconds
              (default 14400) pass first.
@@ -62,7 +62,7 @@ DEFAULT_ORG = "id4me-operations"
 NAME = "id4me-agent"
 PERMISSIONS = {"contents": "write", "metadata": "read", "pull_requests": "write", "workflows": "write"}
 FORBIDDEN = ("statuses", "checks", "administration")
-PROJECT = "id4me-agent"
+PROJECT = "id4me-github"
 ENV = "prod"
 ID_SECRET = "AGENT_APP_ID"
 KEY_SECRET = "AGENT_APP_KEY"

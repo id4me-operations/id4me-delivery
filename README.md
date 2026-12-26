@@ -63,7 +63,7 @@ an hour. `agent/agent_app.py` mints it from the App's key in Infisical and is
 git's credential helper for the id4me organisations. The machine needs
 python3, git, openssl and gh, and an `infisical` sign-in (a person's login or
 a machine identity's `INFISICAL_TOKEN`) that can read Infisical project
-id4me-agent.
+id4me-github.
 
 Clone this repo to a directory that stays put, and point git at the helper for
 each organisation that has installed the App:
@@ -298,7 +298,7 @@ inside that job, so no developer, session or machine can mint one.
   head it reviewed, and with an APPROVE the status `id4me-reviewer/approved`
   on that head. Nothing when the verdict is unreadable, the head moved, or
   anything fails.
-- **Where the key lives.** Infisical project id4me-delivery-reviewer, `ci:/`:
+- **Where the key lives.** Infisical project id4me-github, `prod:/`:
   `ID4ME_REVIEWER_APP_ID`, `ID4ME_REVIEWER_APP_KEY` and
   `CLAUDE_CODE_OAUTH_TOKEN`. The identity id4me-operations-pr-reviewer
   (`scripts/identity.sh apply reviewer`) is a viewer of it and accepts only a
